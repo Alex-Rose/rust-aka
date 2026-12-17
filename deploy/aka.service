@@ -1,0 +1,78 @@
+# systemd unit for aka. Install:
+#   sudo install -m 0755 aka /usr/local/bin/aka
+#   sudo install -m 0644 deploy/aka.service /etc/systemd/system/aka.service
+#   sudo systemctl edit aka.service    # override the Environment= lines below
+#   sudo systemctl enable --now aka.service
+# aka speaks plain HTTP on loopback; put a TLS reverse proxy in front of it.
+
+[Unit]
+Description=aka URL shortener
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/aka
+Restart=on-failure
+RestartSec=2s
+
+# Configuration (see README). Replace the placeholder public URL.
+Environment=AKA_LISTEN=127.0.0.1:8080
+Environment=AKA_BASE_URL=https://s.example.com
+#Environment=AKA_MAX_LINKS=10000
+#Environment=AKA_MAX_STORE_BYTES=8388608
+#Environment=AKA_MAX_URL_BYTES=8192
+#Environment=AKA_MAX_CONNECTIONS=256
+#Environment=AKA_TIMEOUT_SECS=10
+
+# Identity and privileges: throwaway user, no capabilities at all.
+DynamicUser=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+UMask=0077
+
+# Filesystem: everything read-only or hidden; aka needs no files.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectProc=invisible
+ProcSubset=pid
+
+# Kernel and system interfaces.
+PrivateUsers=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+KeyringMode=private
+
+# Network: TCP only, and only to/from loopback (the local reverse proxy).
+# If the proxy runs on another host, set AKA_LISTEN accordingly and
+# widen IPAddressAllow= to that host.
+RestrictAddressFamilies=AF_INET AF_INET6
+IPAddressAllow=localhost
+IPAddressDeny=any
+
+# System calls.
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount @debug @cpu-emulation @obsolete @raw-io @reboot @swap @clock @module
+SystemCallErrorNumber=EPERM
+
+# Resources: aka is single-threaded and its memory use is bounded by its limits.
+MemoryMax=64M
+TasksMax=16
+LimitNOFILE=1024
+
+[Install]
+WantedBy=multi-user.target

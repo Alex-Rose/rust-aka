@@ -1,0 +1,12 @@
+# Rust build output
+/target/
+
+# Legacy Node.js leftovers (old implementation)
+node_modules/
+npm-debug.log*
+
+# Logs and local environment
+*.log
+.env
+.env.*
+!.env.example

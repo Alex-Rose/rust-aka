@@ -1,0 +1,60 @@
+#!/bin/sh
+# Blocks commits that look like they contain secrets.
+# False positive? Put the text "allow-secret" on that line (e.g. in a comment).
+# Enable once per clone:  git config core.hooksPath .githooks
+
+fail=0
+report() { printf 'pre-commit: %s\n' "$1" >&2; fail=1; }
+
+# 1. Sensitive file names.
+git diff --cached --name-only --diff-filter=ACMR > "${TMPDIR:-/tmp}/.pc-files.$$"
+while IFS= read -r f; do
+  base=${f##*/}
+  case "$base" in
+    *.example|*.sample|*.template) continue ;;
+  esac
+  case "$base" in
+    .env|.env.*|*.env|*.pem|*.key|*.p12|*.pfx|*.jks|*.keystore|id_rsa*|id_dsa*|id_ecdsa*|id_ed25519*)
+      report "sensitive file staged: $f" ;;
+  esac
+done < "${TMPDIR:-/tmp}/.pc-files.$$"
+rm -f "${TMPDIR:-/tmp}/.pc-files.$$"
+
+# 2. Secret-looking added lines (case-sensitive token formats).
+tokens='[A-Za-z][A-Za-z0-9+.-]*://[^/[:space:]:@]+:[^/[:space:]@]+@
+-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY
+AKIA[0-9A-Z]{16}
+(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}
+github_pat_[A-Za-z0-9_]{40,}
+glpat-[A-Za-z0-9_-]{20}
+xox[abprs]-[A-Za-z0-9-]{10,}
+AIza[0-9A-Za-z_-]{35}
+(sk|rk)_live_[0-9A-Za-z]{20,}
+sk-ant-[A-Za-z0-9_-]{20,}
+sk-(proj-)?[A-Za-z0-9_-]{32,}
+npm_[A-Za-z0-9]{36}
+eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
+# Keyword assignments with a quoted literal value (case-insensitive).
+keywords='(password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)[A-Za-z_]*["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"'[:space:]]{8,}["'"'"']'
+
+added=$(git diff --cached -U0 --no-color --diff-filter=ACMR |
+  awk '/^\+\+\+ /{f=substr($0,7); next} /^\+/{print f ": " substr($0,2)}' |
+  grep -v 'allow-secret')
+
+if [ -n "$added" ]; then
+  pf="${TMPDIR:-/tmp}/.pc-pat.$$"
+  printf '%s\n' "$tokens" > "$pf"
+  hits=$(printf '%s\n' "$added" | grep -E -f "$pf")
+  hits2=$(printf '%s\n' "$added" | grep -iE -e "$keywords")
+  rm -f "$pf"
+  if [ -n "$hits$hits2" ]; then
+    report "possible secret in staged changes:"
+    printf '%s\n%s\n' "$hits" "$hits2" | grep -v '^$' | cut -c1-200 | sed 's/^/    /' >&2
+  fi
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo 'pre-commit: commit blocked. Remove the secret, or mark a false positive with "allow-secret" on the line.' >&2
+  exit 1
+fi
+exit 0

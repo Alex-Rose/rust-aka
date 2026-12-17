@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="apple-touch-icon" href="/icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="AKA //">
+    <link rel="stylesheet" href="/simple.min.css">
+    <style>
+      @font-face { font-family: "Exo 2"; src: url("/Exo2-SemiBold.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+      h1 { font-family: "Exo 2", var(--sans-font); font-weight: 600; }
+      .invisible { visibility: hidden; }
+      #successLink, #last { font-family: var(--mono-font); }
+      #successLink { font-size: larger; }
+      .notice { overflow-wrap: anywhere; }
+      #successMessage { border-left: .4rem solid var(--accent); }
+      #errorMessage { border-left: .4rem solid #e5484d; }
+      #pasteContent { width: 100%; }
+      #qrcode { display: none; }
+      @media (min-width: 992px) { #qrcode { display: block; } }
+    </style>
+    <title>aka - URL shortener</title>
+  </head>
+  <body>
+    <header>
+      <h1>AKA</h1>
+    </header>
+    <main>
+      <form id="pasteForm">
+        <label for="pasteContent">Content</label>
+        <input type="text" id="pasteContent" placeholder="https://example.org">
+        <button id="paste" type="submit">Submit</button>
+      </form>
+
+      <div id="successMessage" class="notice invisible" role="alert">
+        <a id="successLink" href="" class="invisible"></a>
+      </div>
+      <div id="errorMessage" class="notice invisible" role="alert"></div>
+
+      <section>
+        <h3>Recent</h3>
+        <ul>
+          <li><a id="last" class="invisible" href="#">Last</a></li>
+        </ul>
+      </section>
+
+      <div id="qrcode"></div>
+    </main>
+
+    <script src="/qrcode.min.js"></script>
+    <script>
+      let qrcode;
+      function submit(e) {
+        e.preventDefault();
+        document.getElementById('qrcode').replaceChildren();
+        let data = document.getElementById('pasteContent').value;
+        fetch("/link", {
+          method: "POST",
+          headers: {'Content-Type': 'text/plain'},
+          body: data
+        }).then(async res => {
+          let response = await res.json();
+          if (response.success) {
+            let msg = document.getElementById('successMessage');
+            let link = document.getElementById('successLink');
+            if (response.link) {
+              link.classList.remove('invisible');
+              link.classList.add('visible');
+              link.innerHTML = response.link;
+              link.setAttribute('href', response.link);
+              qrcode = new QRCode(document.getElementById("qrcode"), response.link);
+            } else {
+              msg.innerHTML = response.message;
+            }
+            msg.classList.remove('invisible');
+            msg.classList.add('visible');
+          } else {
+            let msg = document.getElementById('errorMessage');
+            msg.innerHTML = response.message;
+            msg.classList.remove('invisible');
+            msg.classList.add('visible');
+          }
+        });
+      }
+      document.getElementById('paste').addEventListener('click', submit);
+      document.getElementById('pasteForm').addEventListener('submit', submit);
+
+      document.addEventListener('DOMContentLoaded', () => {
+        fetch('/last').then(async res => {
+          let response = await res.json();
+          if (response && response.url) {
+            let link = document.getElementById('last');
+            link.setAttribute('href', response.url);
+            link.innerHTML = response.aka;
+            link.classList.remove('invisible');
+          }
+        });
+      })
+    </script>
+
+  </body>
+</html>
