@@ -1,9 +1,6 @@
-# Rust build output
+# Rust build output and release assets
 /target/
-
-# Legacy Node.js leftovers (old implementation)
-node_modules/
-npm-debug.log*
+/dist/
 
 # Logs and local environment
 *.log

@@ -4,6 +4,7 @@
 - Build: `cargo build --release`; static Linux binary: `cargo build-linux` (musl, rust-lld; alias in `.cargo/config.toml`)
 - Run: `cargo run --release` (listens on 127.0.0.1:8080; plain HTTP, meant to run behind a TLS reverse proxy)
 - Test: `cargo test`; lint: `cargo clippy --all-targets -- -D warnings`; format: `cargo fmt`
+- Release: bump `version` in Cargo.toml, commit, tag `vX.Y.Z`, push, `sh scripts/package-release.sh`, then `gh release create vX.Y.Z dist/* --verify-tag --generate-notes` (see README)
 - Hooks: `git config core.hooksPath .githooks` once per clone; the pre-commit hook blocks likely secrets (mark false positives with `allow-secret` on the line)
 
 ## Architecture

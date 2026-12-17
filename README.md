@@ -98,6 +98,21 @@ system, a system-call filter, and network access limited to loopback.
 `systemd-analyze security aka.service` rates it 0.9 ("SAFE"). If your proxy runs
 on another host, change `AKA_LISTEN` and `IPAddressAllow=` in an override.
 
+### Upgrading
+
+`deploy/upgrade.sh` installs the latest release: it downloads the Linux binary
+and `SHA256SUMS` into a temporary directory under `/tmp`, verifies the
+checksum, replaces `/usr/local/bin/aka`, restarts the service, and restores
+the previous binary if the service does not stay up. The temporary directory
+is always removed.
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/Alex-Rose/rust-aka/main/deploy/upgrade.sh
+sudo sh upgrade.sh
+```
+
+`AKA_REPO`, `AKA_ASSET`, `AKA_BIN` and `AKA_SERVICE` override the defaults.
+
 ### Reverse proxy
 
 Point the proxy at `http://127.0.0.1:8080` and have it add the client address
@@ -112,6 +127,24 @@ location / {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 }
 ```
+
+## Releases
+
+Release assets have no version in their names, so
+`https://github.com/Alex-Rose/rust-aka/releases/latest/download/<asset>` always
+serves the newest release: `aka-x86_64-linux`, `aka-x86_64-windows.exe`,
+`LICENSE`, `THIRD-PARTY-LICENSES.txt` and `SHA256SUMS`.
+
+To publish version X.Y.Z (on Windows, use Git Bash):
+
+1. Set `version = "X.Y.Z"` in `Cargo.toml`, run `cargo build` to update
+   `Cargo.lock`, and regenerate `THIRD-PARTY-LICENSES.txt` if dependencies
+   changed. Commit.
+2. Tag and push: `git tag -a vX.Y.Z -m "aka vX.Y.Z" && git push origin main vX.Y.Z`
+3. Build the assets: `sh scripts/package-release.sh`. It checks that HEAD is
+   tagged `vX.Y.Z` and clean, runs the tests, builds both binaries into
+   `dist/` and writes `SHA256SUMS` with LF line endings.
+4. Publish: `gh release create vX.Y.Z dist/* --verify-tag --title "aka vX.Y.Z" --generate-notes`
 
 ## Logging
 
