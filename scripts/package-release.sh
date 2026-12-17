@@ -23,6 +23,17 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   exit 1
 fi
 
+# Keep build-machine paths out of the binaries: panic locations in
+# dependencies otherwise embed the absolute cargo registry path (which
+# contains the local user name). Paths are mapped at build time only.
+native_path() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+cargo_home=$(native_path "${CARGO_HOME:-$HOME/.cargo}")
+repo_dir=$(native_path "$(pwd)")
+sep=$(printf '\037')
+CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$cargo_home=/cargo$sep--remap-path-prefix=$repo_dir=/build"
+export CARGO_ENCODED_RUSTFLAGS
+unset RUSTFLAGS
+
 cargo test --locked --quiet
 cargo build-linux --locked
 
@@ -37,6 +48,16 @@ case "$(rustc -vV | sed -n 's/^host: //p')" in
     ;;
   *) echo "package-release: not on Windows, skipping the Windows binary" >&2 ;;
 esac
+
+# Refuse to publish binaries that still contain local paths.
+for leak in "$cargo_home" "$repo_dir" "$(native_path "$HOME")" "$HOME"; do
+  for alt in "$leak" "$(printf '%s' "$leak" | tr '\\' '/')"; do
+    if grep -a -q -F -- "$alt" dist/aka-*; then
+      echo "package-release: a binary still contains a local path ($alt)" >&2
+      exit 1
+    fi
+  done
+done
 
 cp LICENSE THIRD-PARTY-LICENSES.txt dist/
 (
